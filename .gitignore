@@ -1,0 +1,7 @@
+.DS_Store
+output/
+*.cookie
+cookie*.txt
+cookie_web*.txt
+cookie_web_complete.txt
+

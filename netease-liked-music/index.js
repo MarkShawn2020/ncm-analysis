@@ -10,7 +10,37 @@ import NeteaseClient from './NeteaseClient.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-dotenv.config();
+function getConfigPath(argv) {
+  const index = argv.indexOf('--config');
+  if (index !== -1 && argv[index + 1]) {
+    return argv[index + 1];
+  }
+
+  const configArg = argv.find(arg => arg.startsWith('--config='));
+  return configArg ? configArg.slice('--config='.length) : '.env';
+}
+
+dotenv.config({ path: getConfigPath(process.argv) });
+
+async function readCookie(options) {
+  if (options.cookie) {
+    return options.cookie;
+  }
+
+  if (options.cookieFile) {
+    return fs.readFile(options.cookieFile, 'utf-8');
+  }
+
+  if (process.env.NETEASE_COOKIE) {
+    return process.env.NETEASE_COOKIE;
+  }
+
+  if (process.env.NETEASE_COOKIE_FILE) {
+    return fs.readFile(process.env.NETEASE_COOKIE_FILE, 'utf-8');
+  }
+
+  return '';
+}
 
 program
   .name('netease-liked-music')
@@ -20,21 +50,32 @@ program
 program
   .option('-p, --phone <phone>', '手机号码')
   .option('-w, --password <password>', '密码')
-  .option('-u, --uid <uid>', '用户ID (可选，如果不登录直接获取公开的喜欢列表)')
-  .option('-s, --server <url>', 'API服务器地址', 'http://localhost:3000')
+  .option('-u, --uid <uid>', '用户ID')
+  .option('-s, --server <url>', 'API服务器地址', process.env.NETEASE_API_SERVER || 'http://localhost:3000')
+  .option('--cookie <cookie>', '网易云登录 cookie')
+  .option('--cookie-file <file>', '包含网易云登录 cookie 的文件')
   .option('-o, --output <file>', '输出文件路径', 'liked-songs.json')
   .option('-f, --fields <fields>', '要导出的字段，用逗号分隔', '')
   .option('--pretty', '格式化JSON输出', false)
   .option('--config <file>', '配置文件路径', '.env')
   .action(async (options) => {
     try {
-      const client = new NeteaseClient(options.server);
+      const cookie = (await readCookie(options)).trim();
+      const client = new NeteaseClient(options.server, { cookie });
       
       const phone = options.phone || process.env.NETEASE_PHONE;
       const password = options.password || process.env.NETEASE_PASSWORD;
       const uid = options.uid || process.env.NETEASE_UID;
 
-      if (phone && password) {
+      if (cookie && !uid) {
+        console.log('使用 cookie 获取账号信息...');
+        const account = await client.getAccount();
+        if (!account.success) {
+          console.error('cookie 无法读取账号信息:', account.error);
+          process.exit(1);
+        }
+        console.log(`已识别账号: ${account.nickname} (${account.userId})`);
+      } else if (phone && password) {
         console.log('正在登录...');
         const loginResult = await client.login(phone, password);
         if (!loginResult.success) {
@@ -46,10 +87,10 @@ program
         console.log(`使用用户ID: ${uid}`);
         client.userId = uid;
       } else {
-        console.error('错误: 需要提供登录凭据（手机号和密码）或用户ID');
+        console.error('错误: 需要提供 cookie、登录凭据（手机号和密码）或用户ID');
         console.error('可以通过命令行参数或环境变量提供');
         console.error('示例: node index.js -p 13800138000 -w yourpassword');
-        console.error('或设置环境变量: NETEASE_PHONE, NETEASE_PASSWORD, NETEASE_UID');
+        console.error('或设置环境变量: NETEASE_COOKIE, NETEASE_PHONE, NETEASE_PASSWORD, NETEASE_UID');
         process.exit(1);
       }
 

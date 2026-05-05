@@ -6,12 +6,9 @@
 
 1. 需要先运行网易云音乐API服务器：
    ```bash
-   git clone https://github.com/Binaryify/NeteaseCloudMusicApi.git
-   cd NeteaseCloudMusicApi
-   npm install
-   npm start
+   PORT=4301 npx -y @neteasecloudmusicapienhanced/api@latest
    ```
-   服务器默认运行在 http://localhost:3000
+   本工具默认读取 `NETEASE_API_SERVER`，推荐指向 http://localhost:4301。
 
 2. 安装本工具依赖：
    ```bash
@@ -23,23 +20,61 @@
 ### 1. 使用命令行参数
 
 ```bash
-# 基本使用（需要提供手机号和密码）
-node index.js -p 13800138000 -w yourpassword
+# 推荐：使用登录 cookie 导出
+NETEASE_API_SERVER=http://localhost:4301 \
+NETEASE_COOKIE_FILE=/tmp/netease.cookie \
+node index.js --pretty -o liked-songs.json
 
 # 指定输出文件
-node index.js -p 13800138000 -w yourpassword -o my-songs.json
+node index.js --cookie "$NETEASE_COOKIE" -o my-songs.json
 
 # 自定义导出字段
-node index.js -p 13800138000 -w yourpassword -f "name,artists,album"
+node index.js --cookie "$NETEASE_COOKIE" -f "name,artists,album"
 
 # 格式化JSON输出
-node index.js -p 13800138000 -w yourpassword --pretty
+node index.js --cookie "$NETEASE_COOKIE" --pretty
 
-# 只使用用户ID（获取公开的喜欢列表）
+# 只使用用户ID（匿名公开喜欢列表现在经常不可用）
 node index.js -u 32953014
 ```
 
-### 2. 使用环境变量
+手机号密码登录仍保留兼容：
+
+```bash
+node index.js -p 13800138000 -w yourpassword
+```
+
+### 2. 获取真实 cookie
+
+推荐使用 API 的二维码登录。启动 API server 后执行：
+
+```bash
+KEY=$(curl -s "http://localhost:4301/login/qr/key?timestamp=$(node -e 'console.log(Date.now())')" | jq -r '.data.unikey')
+
+curl -s "http://localhost:4301/login/qr/create?key=$KEY&qrimg=true&timestamp=$(node -e 'console.log(Date.now())')" \
+  | jq -r '.data.qrimg' \
+  | sed 's#^data:image/png;base64,##' \
+  | base64 -d > /tmp/netease-login.png
+
+open /tmp/netease-login.png
+```
+
+用网易云音乐 App 扫码确认后，轮询拿 cookie：
+
+```bash
+while true; do
+  curl -s "http://localhost:4301/login/qr/check?key=$KEY&noCookie=true&timestamp=$(node -e 'console.log(Date.now())')" \
+    | tee /tmp/netease-login.json \
+    | jq '{code, message}'
+  jq -e '.code == 803' /tmp/netease-login.json >/dev/null && break
+  sleep 2
+done
+
+jq -r '.cookie' /tmp/netease-login.json > /tmp/netease.cookie
+chmod 600 /tmp/netease.cookie
+```
+
+### 3. 使用环境变量
 
 复制 `.env.example` 为 `.env` 并填入你的账号信息：
 
@@ -53,7 +88,7 @@ cp .env.example .env
 node index.js
 ```
 
-### 3. 可用字段
+### 4. 可用字段
 
 导出时可以通过 `-f` 参数指定要包含的字段，多个字段用逗号分隔：
 
@@ -76,13 +111,13 @@ node index.js
 
 ```bash
 # 导出歌曲名、艺术家和专辑
-node index.js -p 13800138000 -w yourpassword -f "name,artists,album" --pretty
+node index.js --cookie "$NETEASE_COOKIE" -f "name,artists,album" --pretty
 
 # 导出完整信息
-node index.js -p 13800138000 -w yourpassword --pretty
+node index.js --cookie "$NETEASE_COOKIE" --pretty
 
 # 导出到指定文件
-node index.js -p 13800138000 -w yourpassword -o ~/Desktop/my-favorite-songs.json
+node index.js --cookie "$NETEASE_COOKIE" -o ~/Desktop/my-favorite-songs.json
 ```
 
 ### 输出格式
@@ -105,12 +140,12 @@ node index.js -p 13800138000 -w yourpassword -o ~/Desktop/my-favorite-songs.json
 ## 注意事项
 
 1. 请确保网易云音乐API服务器正在运行
-2. 登录可能会受到频率限制，请不要频繁调用
+2. cookie 等同登录凭证，不要提交到 git 或公开分享
 3. 导出的歌曲顺序可能与网易云音乐APP中显示的顺序不同
 4. 某些付费歌曲可能无法获取完整信息
 
 ## 故障排除
 
-- 如果登录失败，请检查手机号和密码是否正确
+- 如果登录失败，请优先重新扫码获取 cookie
 - 如果获取不到歌曲，请确认API服务器是否正常运行
-- 如果遇到301错误，可能是缓存问题，请等待2分钟后重试
+- 如果匿名 UID 查询返回空列表，请改用真实登录 cookie
