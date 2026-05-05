@@ -1,6 +1,6 @@
 {
-  "name": "netease-liked-music",
-  "version": "0.1.0",
+  "name": "netease-liked-export",
+  "version": "0.1.1",
   "description": "Export NetEase Cloud Music liked songs to JSON",
   "main": "index.js",
   "type": "module",

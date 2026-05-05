@@ -67,7 +67,7 @@ async function generateDemoData() {
   return outputData;
 }
 
-console.log('网易云音乐喜欢列表导出工具 - 演示模式\n');
+console.log('liked-export - 演示模式\n');
 console.log('这是一个演示，展示导出功能的输出格式。\n');
 
 generateDemoData().catch(console.error);

@@ -43,9 +43,9 @@ async function readCookie(options) {
 }
 
 program
-  .name('netease-liked-music')
+  .name('netease-liked-export')
   .description('导出网易云音乐喜欢的歌曲列表')
-  .version('1.0.0');
+  .version('0.1.1');
 
 program
   .option('-p, --phone <phone>', '手机号码')
